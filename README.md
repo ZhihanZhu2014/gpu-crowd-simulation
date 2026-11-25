@@ -4,9 +4,9 @@ USC CSCI 596 final project. The project explores 2D Boids steering, obstacle-awa
 flow-field navigation, and spatial-grid acceleration on the CPU and GPU.
 See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the scope and milestones.
 
-Milestones 0 and 1 provide a Windows build, a CPU all-pairs Boids baseline,
-and a 2D GLFW/OpenGL viewer. The next milestone adds static obstacles and
-flow-field navigation.
+Milestones 0 through 2 provide a Windows build, a CPU all-pairs Boids
+baseline, static obstacles, single-goal flow-field navigation, and a 2D
+GLFW/OpenGL viewer. The next milestone adds a CPU neighbor grid.
 
 ## Windows build
 
@@ -45,9 +45,14 @@ cmake --build build/viewer --config Release
 build\viewer\Release\crowd_viewer.exe
 ```
 
-The demo starts with 256 agents and seed 42. Press **Esc** or close the window
-to exit. With a graphical desktop available, run the following check to open
-the window, verify that OpenGL rendered moving agents, and exit automatically.
+The demo starts 64 cyan agents on the left of a gray wall, using seed 42.
+They move through the opening above the wall toward the amber goal on
+the right. The blue arrows show which neighboring cell lowers the cost
+to the goal. Press **Esc** or close the window to exit.
+
+With a graphical desktop available, the smoke check opens the window,
+checks that OpenGL rendered the wall, goal, arrows, and agent motion, and
+exits automatically.
 
 ```bat
 build\viewer\Release\crowd_viewer.exe --smoke
@@ -65,14 +70,45 @@ build\viewer\Release\crowd_viewer.exe --smoke
   after each fixed 1/60-second step. It updates velocity before position and
   reflects agents at the rectangular boundary. After a render stall, the
   viewer limits elapsed time added to the accumulator to 0.1 s per frame.
-- The headless tests isolate each steering rule and check the interaction
-  cutoff, coincident agents, speed and acceleration limits, and wall
-  reflection. Two runs of the 256-agent scene compare positions and
-  velocities at every step for 600 steps on the same build.
+- The 24 × 15 navigation grid uses square cells of 4 world units.
+  A CPU breadth-first search from the goal assigns the shortest
+  four-neighbor distance to each reachable cell. Blocked and unreachable
+  cells have distinct costs and no outgoing direction. The fixed map is
+  built once per scene.
+- A reachable agent steers toward the center of its downhill neighbor
+  at a desired speed capped at 8 units/s. Inside the goal cell it slows
+  toward the center. Flow steering is added to the Boids acceleration
+  before clamping. Each step checks movement on X and then Y, stopping
+  the corresponding velocity component if a move would enter a blocked
+  cell.
+- The Boids-only tests isolate the steering rules and compare two seeded
+  256-agent runs for 600 steps. Navigation tests cover a known shortest
+  detour, a sealed-off region, wall sliding, diagonal corner blocking,
+  and an agent actually following the field around a wall.
 
-On the Windows development machine, both Release builds passed the two CTest
-checks. The viewer smoke test read back two frames containing agents and
-confirmed that the rendered positions changed over 60 simulation steps.
+On the Windows development machine, both Release builds passed all three
+CTest tests. In the viewer's seeded scene, all **64 of 64 agents** entered
+the goal cell at least once within 1,800 steps. The test checked that all
+centers stayed in walkable cells and velocities stayed finite and bounded.
+The OpenGL smoke check confirmed the scene layers and motion over 60 steps.
+
+Agents are modeled as points. A drawn marker can overlap a wall edge
+while its center remains in free space. Boids interactions use distance
+and can act across a wall. Dense crowds can still stall at bottlenecks or
+push agents back out of the goal cell.
+
+## Coursework connections
+
+| Homework | Connection to the final project |
+| --- | --- |
+| HW1, HW4, HW5 | The linked-cell molecular dynamics code motivates assigning nearby agents to buckets in M3. M2's fixed navigation grid stores walkability and cost to the goal. |
+| HW2 | The tree reduction in `global_avg.c` is background for distributed computation. |
+| HW3 | The strong and weak scaling analysis in `plot_results.py` informs the planned benchmark comparisons across workload sizes. |
+| HW6 | The submitted CUDA histogram in `pdf.cu` demonstrates kernel launches and explicit synchronization. The Windows CUDA smoke check uses the same launch and synchronization pattern before CPU-side result validation. |
+| HW7 | M2 adapts the reusable OpenGL display-list pattern in `atomv.c`. The viewer compiles wall, goal, and arrow geometry once, then draws agent positions from the current simulation state each frame. |
+
+The final project's navigation work combines a new four-neighbor flow
+field with autonomous Boids steering and obstacle constraints.
 
 ## Development environment
 

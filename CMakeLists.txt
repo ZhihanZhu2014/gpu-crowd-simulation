@@ -4,7 +4,10 @@ project(GpuCrowdSimulation LANGUAGES CXX)
 add_executable(crowd_smoke src/smoke.cpp)
 target_compile_features(crowd_smoke PRIVATE cxx_std_17)
 
-add_library(crowd_simulation STATIC src/simulation.cpp)
+add_library(crowd_simulation STATIC
+    src/simulation.cpp
+    src/navigation.cpp
+    src/demo_scene.cpp)
 target_compile_features(crowd_simulation PUBLIC cxx_std_17)
 target_include_directories(crowd_simulation PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 
@@ -36,4 +39,8 @@ if(BUILD_TESTING)
     add_executable(crowd_simulation_tests tests/simulation_tests.cpp)
     target_link_libraries(crowd_simulation_tests PRIVATE crowd_simulation)
     add_test(NAME crowd_simulation COMMAND crowd_simulation_tests)
+
+    add_executable(crowd_navigation_tests tests/navigation_tests.cpp)
+    target_link_libraries(crowd_navigation_tests PRIVATE crowd_simulation)
+    add_test(NAME crowd_navigation COMMAND crowd_navigation_tests)
 endif()

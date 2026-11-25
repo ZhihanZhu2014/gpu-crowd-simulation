@@ -1,13 +1,21 @@
-#include "simulation.h"
+#include "demo_scene.h"
 
 #include <GLFW/glfw3.h>
 
 #include <algorithm>
+#include <array>
+#include <cstdlib>
 #include <iostream>
 #include <string_view>
 #include <vector>
 
 namespace {
+
+using Color = std::array<GLubyte, 3>;
+constexpr Color obstacle_color{92, 112, 135};
+constexpr Color goal_color{247, 183, 91};
+constexpr Color arrow_color{52, 82, 109};
+constexpr Color agent_color{148, 228, 249};
 
 void on_glfw_error(int code, const char* message)
 {
@@ -21,7 +29,56 @@ void on_key(GLFWwindow* window, int key, int, int action, int)
     }
 }
 
-void draw(const std::vector<crowd::Agent>& agents, int width, int height)
+void draw_navigation(const crowd::FlowField& field)
+{
+    glBegin(GL_QUADS);
+    for (int y = 0; y < crowd::navigation_rows; ++y) {
+        for (int x = 0; x < crowd::navigation_columns; ++x) {
+            const crowd::Cell cell{x, y};
+            if (cell == field.goal()) {
+                glColor3ubv(goal_color.data());
+            } else if (!field.walkable(cell)) {
+                glColor3ubv(obstacle_color.data());
+            } else {
+                continue;
+            }
+            const float left = x * crowd::navigation_cell_size;
+            const float bottom = y * crowd::navigation_cell_size;
+            const float right = left + crowd::navigation_cell_size;
+            const float top = bottom + crowd::navigation_cell_size;
+            glVertex2f(left, bottom);
+            glVertex2f(right, bottom);
+            glVertex2f(right, top);
+            glVertex2f(left, top);
+        }
+    }
+    glEnd();
+
+    glColor3ubv(arrow_color.data());
+    glBegin(GL_LINES);
+    for (int y = 0; y < crowd::navigation_rows; ++y) {
+        for (int x = 0; x < crowd::navigation_columns; ++x) {
+            const auto next = field.next_cell({x, y});
+            if (!next) {
+                continue;
+            }
+            const auto [cx, cy] = crowd::cell_center({x, y});
+            const float dx = static_cast<float>(next->x - x);
+            const float dy = static_cast<float>(next->y - y);
+            const float tip_x = cx + 0.9f * dx;
+            const float tip_y = cy + 0.9f * dy;
+            glVertex2f(cx - 0.65f * dx, cy - 0.65f * dy);
+            glVertex2f(tip_x, tip_y);
+            glVertex2f(tip_x, tip_y);
+            glVertex2f(cx + 0.45f * dx - 0.3f * dy, cy + 0.45f * dy + 0.3f * dx);
+            glVertex2f(tip_x, tip_y);
+            glVertex2f(cx + 0.45f * dx + 0.3f * dy, cy + 0.45f * dy - 0.3f * dx);
+        }
+    }
+    glEnd();
+}
+
+void draw(const std::vector<crowd::Agent>& agents, GLuint map_geometry, int width, int height)
 {
     const float scale = std::min(width / crowd::world_width, height / crowd::world_height);
     const int view_width = static_cast<int>(scale * crowd::world_width);
@@ -36,8 +93,9 @@ void draw(const std::vector<crowd::Agent>& agents, int width, int height)
     glMatrixMode(GL_MODELVIEW);
     glLoadIdentity();
 
-    glPointSize(4.0f);
-    glColor3ub(148, 228, 249);
+    glCallList(map_geometry);
+    glPointSize(5.0f);
+    glColor3ubv(agent_color.data());
     glBegin(GL_POINTS);
     for (const auto& agent : agents) {
         glVertex2f(agent.position.x, agent.position.y);
@@ -53,20 +111,20 @@ std::vector<unsigned char> read_back_buffer(int width, int height)
     return pixels;
 }
 
-bool contains_agents(const std::vector<unsigned char>& pixels)
+bool contains_color(const std::vector<unsigned char>& pixels, const Color& color)
 {
-    // Agent red is 148 and the background red is 7. Sample only the red channel.
-    for (std::size_t red = 0; red < pixels.size(); red += 4) {
-        if (pixels[red] > 100) {
+    for (std::size_t i = 0; i < pixels.size(); i += 4) {
+        if (std::abs(pixels[i] - color[0]) <= 2
+            && std::abs(pixels[i + 1] - color[1]) <= 2
+            && std::abs(pixels[i + 2] - color[2]) <= 2) {
             return true;
         }
     }
     return false;
 }
 
-bool run(GLFWwindow* window, bool smoke)
+bool run(GLFWwindow* window, bool smoke, crowd::Simulation& simulation, GLuint map_geometry)
 {
-    auto simulation = crowd::Simulation::seeded(crowd::demo_agent_count, crowd::demo_seed);
     const double start_time = glfwGetTime();
     double previous_time = start_time;
     double accumulated_time = 0;
@@ -97,12 +155,14 @@ bool run(GLFWwindow* window, bool smoke)
             glfwWaitEventsTimeout(0.05);
             continue;
         }
-        draw(simulation.agents(), width, height);
+        draw(simulation.agents(), map_geometry, width, height);
 
         if (smoke && (first_frame.empty() || steps >= 60)) {
             auto pixels = read_back_buffer(width, height);
-            if (glGetError() != GL_NO_ERROR || !contains_agents(pixels)) {
-                std::cerr << "Viewer smoke test could not read rendered agents.\n";
+            if (glGetError() != GL_NO_ERROR || !contains_color(pixels, agent_color)
+                || !contains_color(pixels, obstacle_color) || !contains_color(pixels, goal_color)
+                || !contains_color(pixels, arrow_color)) {
+                std::cerr << "Viewer smoke test could not read every navigation scene layer.\n";
                 return false;
             }
             if (first_frame.empty()) {
@@ -119,7 +179,8 @@ bool run(GLFWwindow* window, bool smoke)
         std::cerr << "Viewer smoke test did not observe moving agents.\n";
     }
     if (smoke_passed) {
-        std::cout << "Viewer rendered moving agents after " << steps << " fixed steps.\n";
+        std::cout << "Viewer rendered the wall, goal, flow arrows and moving agents after "
+                  << steps << " fixed steps.\n";
     }
     return !smoke || smoke_passed;
 }
@@ -143,7 +204,7 @@ int main(int argc, char** argv)
     if (smoke) {
         glfwWindowHint(GLFW_RESIZABLE, GLFW_FALSE);
     }
-    GLFWwindow* window = glfwCreateWindow(960, 600, "GPU Crowd Simulation | CPU naive",
+    GLFWwindow* window = glfwCreateWindow(960, 600, "GPU Crowd Simulation | Flow field",
                                           nullptr, nullptr);
     if (!window) {
         glfwTerminate();
@@ -156,7 +217,19 @@ int main(int argc, char** argv)
     std::cout << "OpenGL " << glGetString(GL_VERSION)
               << " | " << glGetString(GL_RENDERER) << '\n';
 
-    const bool passed = run(window, smoke);
+    auto simulation = crowd::make_navigation_demo();
+    const GLuint map_geometry = glGenLists(1);
+    bool passed = false;
+    if (map_geometry == 0) {
+        std::cerr << "Could not allocate OpenGL geometry for the navigation map.\n";
+    } else {
+        // HW7's atom viewer also precompiled reusable geometry into a display list.
+        glNewList(map_geometry, GL_COMPILE);
+        draw_navigation(*simulation.flow_field());
+        glEndList();
+        passed = run(window, smoke, simulation, map_geometry);
+        glDeleteLists(map_geometry, 1);
+    }
     glfwDestroyWindow(window);
     glfwTerminate();
     return passed ? 0 : 1;

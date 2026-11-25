@@ -2,6 +2,7 @@
 
 #include <cmath>
 #include <random>
+#include <stdexcept>
 #include <utility>
 
 namespace crowd {
@@ -94,11 +95,37 @@ Vec2 steering(const std::vector<Agent>& agents, std::size_t index,
         + cohesion * weights.cohesion;
 }
 
+Vec2 flow_steering(const Agent& agent, const FlowField& field)
+{
+    constexpr float cruise_speed = 8.0f;
+    constexpr float approach_gain = 2.0f;
+    constexpr float velocity_gain = 4.0f;
+
+    const Cell cell = cell_at(agent.position);
+    const auto next = field.next_cell(cell);
+    if (!next && !(cell == field.goal())) {
+        return {};
+    }
+
+    const Vec2 offset = cell_center(next.value_or(cell)) - agent.position;
+    const Vec2 desired = limit_length(offset * approach_gain, cruise_speed);
+    return (desired - agent.velocity) * velocity_gain;
+}
+
 }  // namespace
 
-Simulation::Simulation(std::vector<Agent> agents, SteeringWeights weights)
-    : agents_(std::move(agents)), next_agents_(agents_.size()), weights_(weights)
+Simulation::Simulation(std::vector<Agent> agents, SteeringWeights weights,
+                       std::optional<FlowField> flow_field)
+    : agents_(std::move(agents)), next_agents_(agents_.size()), weights_(weights),
+      flow_field_(std::move(flow_field))
 {
+    if (flow_field_) {
+        for (const Agent& agent : agents_) {
+            if (!flow_field_->walkable(cell_at(agent.position))) {
+                throw std::invalid_argument("Initial agent position must be in a walkable cell");
+            }
+        }
+    }
 }
 
 Simulation Simulation::seeded(std::size_t count, std::uint32_t seed)
@@ -126,12 +153,28 @@ void Simulation::step()
     constexpr float dt = static_cast<float>(fixed_time_step);
     for (std::size_t index = 0; index < agents_.size(); ++index) {
         Agent next = agents_[index];
-        const Vec2 acceleration = limit_length(steering(agents_, index, weights_),
-                                              max_acceleration);
+        Vec2 acceleration = steering(agents_, index, weights_);
+        if (flow_field_) {
+            acceleration = acceleration + flow_steering(next, *flow_field_);
+        }
+        acceleration = limit_length(acceleration, max_acceleration);
         next.velocity = limit_length(next.velocity + acceleration * dt, max_speed);
+        const Vec2 previous_position = next.position;
         next.position = next.position + next.velocity * dt;
         reflect_at_bounds(next.position.x, next.velocity.x, world_width);
         reflect_at_bounds(next.position.y, next.velocity.y, world_height);
+        if (flow_field_) {
+            // Test X first, then Y from the accepted X position to prevent corner cutting.
+            const Vec2 x_only{next.position.x, previous_position.y};
+            if (!flow_field_->walkable(cell_at(x_only))) {
+                next.position.x = previous_position.x;
+                next.velocity.x = 0.0f;
+            }
+            if (!flow_field_->walkable(cell_at(next.position))) {
+                next.position.y = previous_position.y;
+                next.velocity.y = 0.0f;
+            }
+        }
         next_agents_[index] = next;
     }
     agents_.swap(next_agents_);
