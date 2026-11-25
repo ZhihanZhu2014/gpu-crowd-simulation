@@ -81,8 +81,21 @@ CMake 3.31.6, and a Windows SDK. The Ninja probe on this machine missed
 header dependencies with the localized compiler output. The documented
 Windows build uses MSBuild to track them. A native OpenGL context probe
 reported OpenGL 4.6 on an NVIDIA GeForce RTX 3080 with driver 617.14. The GPU
-reports CUDA compute capability 8.6. The CUDA Toolkit compiler `nvcc` was
-unavailable, so CUDA compilation and kernel execution were not tested. To
-validate CUDA setup, run `nvcc --version` from the developer prompt, then build
-and run NVIDIA's `deviceQuery` sample.
-[NVIDIA Windows CUDA installation guide](https://docs.nvidia.com/cuda/cuda-installation-guide-microsoft-windows/index.html)
+reports CUDA compute capability 8.6.
+
+CUDA was verified with NVIDIA's portable CUDA 13.2.1 components in the local,
+Git-ignored `build/cuda-toolchain-check` directory. The `nvcc` compiler
+(13.2.78) used MSVC 19.44 to compile and link a standalone C++17 `.cu` file
+for `sm_86`. The RTX 3080 executed the kernel and all 1,024 values copied
+back to the CPU matched the reference. An independent driver-only PTX JIT
+check also passed. The crowd project currently builds its CPU backend.
+[NVIDIA CUDA component manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.2.1.json)
+
+To repeat the smoke check on this Windows machine, run these commands from
+the repository root in the x64 Visual Studio developer prompt.
+
+```bat
+set "PATH=%CD%\build\cuda-toolchain-check\toolkit\bin;%PATH%"
+nvcc -arch=sm_86 -std=c++17 -Xcompiler=/utf-8 build\cuda-toolchain-check\cuda_smoke.cu -o build\cuda-toolchain-check\cuda_smoke.exe
+build\cuda-toolchain-check\cuda_smoke.exe
+```
