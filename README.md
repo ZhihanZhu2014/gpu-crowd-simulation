@@ -4,8 +4,9 @@ USC CSCI 596 final project
 
 ## Problem
 
-How can a large crowd move around walls and reach a goal in real time?
-Each person needs to respond to nearby people and find a way around obstacles.
+How can a game move thousands of characters together in real time?
+Imagine sending an army to a target in a strategy game. The characters need
+to keep some space, move as a group, and find a way around walls.
 
 ## How the demo works
 
@@ -21,18 +22,20 @@ In one seeded CPU test, **all 64 agents reached the goal cell** within
 
 ## What I will test next
 
-| Version | How it finds neighbors | Status |
-| --- | --- | --- |
-| CPU all-pairs | Checks every pair of agents. | Working baseline |
-| CPU spatial grid | Checks nearby cells, based on the linked-cell method from HW1. | Planned |
-| CUDA spatial grid | Uses a grid and runs the agent updates in parallel on the GPU, building on HW6. | Planned |
+I plan to use more of what we learned in class to compare three versions.
 
-I expect the grid to reduce the number of neighbor checks and the GPU to help
-as the crowd gets larger. I will time simulation steps across increasing
-agent counts using the same starting states, map, and time step for all three
-versions. Simulation timing will include rebuilding the grid and waiting for
-the GPU to finish where applicable. Rendering and display transfers will be
-reported separately.
+| Version | How it works | Status |
+| --- | --- | --- |
+| CPU all-pairs | Checks every pair of characters on the CPU. | Working baseline |
+| CPU spatial grid | Uses a grid on the CPU to find nearby characters, based on HW1. | Planned |
+| CUDA spatial grid | Combines the grid with parallel updates on the GPU using CUDA, as in HW6. | Planned |
+
+I expect the grid to reduce the number of pairs we need to check and CUDA
+to help the simulation run faster with larger crowds. I will time simulation
+steps across increasing agent counts using the same starting states, map,
+and time step for all three versions. Simulation timing will include grid
+rebuilding and GPU synchronization where applicable. Rendering and display
+transfers will be reported separately.
 
 [Windows build and controls](#windows-build) · [Coursework connections](#coursework-connections) · [Project scope](PROJECT_CONTEXT.md)
 
