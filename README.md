@@ -1,6 +1,6 @@
 # GPU-Accelerated Real-Time Crowd Simulation
 
-USC CSCI 596 final project · Preliminary version (M0–M2)
+USC CSCI 596 final project
 
 ## Problem
 
