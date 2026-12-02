@@ -1,12 +1,40 @@
 # GPU-Accelerated Real-Time Crowd Simulation
 
-USC CSCI 596 final project. The project explores 2D Boids steering, obstacle-aware
-flow-field navigation, and spatial-grid acceleration on the CPU and GPU.
-See [PROJECT_CONTEXT.md](PROJECT_CONTEXT.md) for the scope and milestones.
+USC CSCI 596 final project · Preliminary version (M0–M2)
 
-Milestones 0 through 2 provide a Windows build, a CPU all-pairs Boids
-baseline, static obstacles, single-goal flow-field navigation, and a 2D
-GLFW/OpenGL viewer. The next milestone adds a CPU neighbor grid.
+## Problem
+
+How can a large crowd move around walls and reach a goal in real time?
+Each person needs to respond to nearby people and find a way around obstacles.
+
+## How the demo works
+
+- **Boids** help each agent keep some space, match nearby agents' movement,
+  and stay with the group.
+- **A flow field** gives reachable cells arrows toward the goal. It is built
+  by searching outward from the goal through open cells, so agents can follow
+  the arrows around the wall.
+- **OpenGL**, as in HW7, shows the agents, wall, goal, and flow arrows.
+
+In one seeded CPU test, **all 64 agents reached the goal cell** within
+1,800 simulation steps. Every agent center stayed out of the wall.
+
+## What I will test next
+
+| Version | How it finds neighbors | Status |
+| --- | --- | --- |
+| CPU all-pairs | Checks every pair of agents. | Working baseline |
+| CPU spatial grid | Checks nearby cells, based on the linked-cell method from HW1. | Planned |
+| CUDA spatial grid | Uses a grid and runs the agent updates in parallel on the GPU, building on HW6. | Planned |
+
+I expect the grid to reduce the number of neighbor checks and the GPU to help
+as the crowd gets larger. I will time simulation steps across increasing
+agent counts using the same starting states, map, and time step for all three
+versions. Simulation timing will include rebuilding the grid and waiting for
+the GPU to finish where applicable. Rendering and display transfers will be
+reported separately.
+
+[Windows build and controls](#windows-build) · [Coursework connections](#coursework-connections) · [Project scope](PROJECT_CONTEXT.md)
 
 ## Windows build
 
@@ -107,9 +135,6 @@ push agents back out of the goal cell.
 | HW6 | The submitted CUDA histogram in `pdf.cu` demonstrates kernel launches and explicit synchronization. The Windows CUDA smoke check uses the same launch and synchronization pattern before CPU-side result validation. |
 | HW7 | M2 adapts the reusable OpenGL display-list pattern in `atomv.c`. The viewer compiles wall, goal, and arrow geometry once, then draws agent positions from the current simulation state each frame. |
 
-The final project's navigation work combines a new four-neighbor flow
-field with autonomous Boids steering and obstacle constraints.
-
 ## Development environment
 
 The Windows machine has Visual Studio Community 2022 17.14, MSVC 19.44,
@@ -119,19 +144,9 @@ Windows build uses MSBuild to track them. A native OpenGL context probe
 reported OpenGL 4.6 on an NVIDIA GeForce RTX 3080 with driver 617.14. The GPU
 reports CUDA compute capability 8.6.
 
-CUDA was verified with NVIDIA's portable CUDA 13.2.1 components in the local,
-Git-ignored `build/cuda-toolchain-check` directory. The `nvcc` compiler
-(13.2.78) used MSVC 19.44 to compile and link a standalone C++17 `.cu` file
-for `sm_86`. The RTX 3080 executed the kernel and all 1,024 values copied
-back to the CPU matched the reference. An independent driver-only PTX JIT
-check also passed. The crowd project currently builds its CPU backend.
+NVIDIA's portable CUDA 13.2.1 components were validated with a standalone
+C++17 smoke test. The `nvcc` compiler (13.2.78) used MSVC 19.44 to compile and
+link for `sm_86`. The RTX 3080 executed the test kernel, and all 1,024 values
+copied back to the CPU matched the reference. An independent driver-only
+PTX JIT check also passed.
 [NVIDIA CUDA component manifest](https://developer.download.nvidia.com/compute/cuda/redist/redistrib_13.2.1.json)
-
-To repeat the smoke check on this Windows machine, run these commands from
-the repository root in the x64 Visual Studio developer prompt.
-
-```bat
-set "PATH=%CD%\build\cuda-toolchain-check\toolkit\bin;%PATH%"
-nvcc -arch=sm_86 -std=c++17 -Xcompiler=/utf-8 build\cuda-toolchain-check\cuda_smoke.cu -o build\cuda-toolchain-check\cuda_smoke.exe
-build\cuda-toolchain-check\cuda_smoke.exe
-```
